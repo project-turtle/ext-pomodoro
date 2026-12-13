@@ -30,7 +30,8 @@ manifest:
   "license": "GPL-2.0-or-later",
   "repository": "your-name/turtle-hello",
   "entry": "extension.js",
-  "icon": "icons/hello-symbolic.svg"
+  "icon": "icons/hello-symbolic.svg",
+  "categories": ["utilities"]
 }
 ```
 
@@ -42,6 +43,26 @@ manifest:
 | `entry` | The module to load. `extension.js` if you leave it out. |
 | `icon` | A path inside the folder. A `-symbolic.svg` icon follows the theme's colors. |
 | `repository` | `owner/repo` on GitHub. |
+| `categories` | One or more of `connectivity`, `sound-display`, `system`, `utilities`, `fun` and `other`, the best fit first. The extension site lists the extension under them, and Turtle Shell shows your controls under the first one when people arrange their top bar and quick settings. See below for which to pick. |
+
+Which category:
+
+| Category | For |
+|---|---|
+| `connectivity` | Networks, VPNs, Bluetooth, and the devices you connect: phones, drives, printers. |
+| `sound-display` | Volume, microphone, music and video playback, brightness, night light, themes and wallpapers, screen rotation. |
+| `system` | The computer itself: battery and power, keyboard, touchpad and mouse, accessibility, updates, settings, locking and shutting down. |
+| `utilities` | Tools and live info: timers, clipboard, screenshots, keeping awake, Do Not Disturb, system monitors, weather. |
+| `fun` | Just for fun: games, pets, jokes. |
+| `other` | Anything else, like tweaks to the shell itself. |
+
+When more than one seems to fit:
+
+- Only shows readings (CPU, temperatures, network speed): `utilities`, whatever it measures.
+- Something you connect, and its battery: `connectivity`. The computer's own parts: `system`.
+- An online service (cloud sync, mail, chat): `utilities`. `connectivity` is for the connection itself.
+- Looks (themes, wallpapers, window effects): `sound-display`. `fun` is for things with no practical use.
+- About the shell itself (workspaces, tray icons): `other`.
 
 ### 2. Write the entry module
 
@@ -114,6 +135,7 @@ this._control = ctx.registerControl({
     hasStatusIcon: true,
     defaultCompactClick: 'toggle',      // in the top bar, a click toggles
     placement: 'qs',                    // first placement: 'qs', 'panel', 'both' or 'none'
+    // category: 'utilities',           // its own category, if not the manifest's first
     activate: () => this._timer.toggle(),
     buildMenu: menu => this._buildMenu(menu),
     createIndicatorActor: () => this._createRing(),

@@ -1,7 +1,7 @@
 {
   "id": "org.turtleos.pomodoro",
   "name": "Pomodoro Timer",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "apiVersion": 1,
   "description": "Focus timer in the top bar and quick settings.",
   "author": "Turtle Shell",
@@ -11,6 +11,6 @@
   "entry": "extension.js",
   "icon": "icons/sand-watch-symbolic.svg",
   "categories": [
-    "productivity"
+    "utilities"
   ]
 }
