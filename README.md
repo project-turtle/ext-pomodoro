@@ -51,14 +51,14 @@ Which category:
 |---|---|
 | `connectivity` | Networks, VPNs, Bluetooth, and the devices you connect: phones, drives, printers. |
 | `sound-display` | Volume, microphone, music and video playback, brightness, night light, themes and wallpapers, screen rotation. |
-| `system` | The computer itself: battery and power, keyboard, touchpad and mouse, accessibility, updates, settings, locking and shutting down. |
-| `utilities` | Tools and live info: timers, clipboard, screenshots, keeping awake, Do Not Disturb, system monitors, weather. |
+| `system` | The computer itself: battery and power, keyboard, touchpad and mouse, accessibility, updates, system monitors, settings, locking and shutting down. |
+| `utilities` | Tools and live info: timers, clipboard, screenshots, keeping awake, Do Not Disturb, weather. |
 | `fun` | Just for fun: games, pets, jokes. |
 | `other` | Anything else, like tweaks to the shell itself. |
 
 When more than one seems to fit:
 
-- Only shows readings (CPU, temperatures, network speed): `utilities`, whatever it measures.
+- Only shows readings: where what it measures is (CPU and temperatures: `system`; network speed: `connectivity`).
 - Something you connect, and its battery: `connectivity`. The computer's own parts: `system`.
 - An online service (cloud sync, mail, chat): `utilities`. `connectivity` is for the connection itself.
 - Looks (themes, wallpapers, window effects): `sound-display`. `fun` is for things with no practical use.
