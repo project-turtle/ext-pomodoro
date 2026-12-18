@@ -6,8 +6,8 @@
   "description": "Focus timer in the top bar and quick settings.",
   "author": "Turtle Shell",
   "license": "GPL-2.0-or-later",
-  "homepage": "https://github.com/project-turtle/turtle-pomodoro",
-  "repository": "project-turtle/turtle-pomodoro",
+  "homepage": "https://github.com/project-turtle/ext-pomodoro",
+  "repository": "project-turtle/ext-pomodoro",
   "entry": "extension.js",
   "icon": "icons/sand-watch-symbolic.svg",
   "categories": [

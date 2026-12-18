@@ -5,8 +5,8 @@ bar and quick settings. It is an example extension. Its code shows the Turtle Sh
 extension API, and this README walks through writing an extension of your own.
 
 To try it, open Settings → Extensions, click **+**, choose **GitHub Repository…** and
-enter `project-turtle/turtle-pomodoro`. You can also run
-`turtle-ext install github:project-turtle/turtle-pomodoro`.
+enter `project-turtle/ext-pomodoro`. You can also run
+`turtle-ext install github:project-turtle/ext-pomodoro`.
 
 ## Write a Turtle Shell extension
 
