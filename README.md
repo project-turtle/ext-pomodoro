@@ -8,6 +8,9 @@ To try it, open Settings → Extensions, click **+**, choose **GitHub Repository
 enter `project-turtle/ext-pomodoro`. You can also run
 `turtle-ext install github:project-turtle/ext-pomodoro`.
 
+Version 1.2 and later need a Turtle Shell with extension API 1.1. An older Turtle Shell
+keeps version 1.1.2.
+
 ## Write a Turtle Shell extension
 
 You need a Turtle session. Its terminal has the `turtle-ext` command, which talks to the
@@ -24,7 +27,7 @@ manifest:
   "id": "org.example.hello",
   "name": "Hello",
   "version": "1.0.0",
-  "apiVersion": 1,
+  "apiVersion": "1.1",
   "description": "Says hello from quick settings.",
   "author": "Your Name",
   "license": "GPL-2.0-or-later",
@@ -39,7 +42,7 @@ manifest:
 |---|---|
 | `id` | Required. Lowercase letters, digits, dots and dashes, up to 80 characters. Pick a name you own, like `org.yourname.hello`. Never change it, because Turtle Shell uses it to match updates. |
 | `version` | Required. Numbers like `1.2.3`, optionally followed by a tag like `-beta.1`. |
-| `apiVersion` | Required. `1` is the only version today. Turtle Shell lists an extension with an unknown version but doesn't load it. |
+| `apiVersion` | Required. The version of the extension API it needs, like `"1.1"`. See below. |
 | `entry` | The module to load. `extension.js` if you leave it out. |
 | `icon` | A path inside the folder. A `-symbolic.svg` icon follows the theme's colors. |
 | `repository` | `owner/repo` on GitHub. |
@@ -56,7 +59,15 @@ Which category:
 | `fun` | Just for fun: games, pets, jokes. |
 | `other` | Anything else, like tweaks to the shell itself. |
 
-When more than one seems to fit:
+Which API version: the first number goes up when the API changes in a way that breaks
+old extensions, the second when it gains something new. An extension runs when the first
+number is the same as Turtle Shell's and the second is the same or lower. So a `"1.0"`
+extension runs on a Turtle Shell with 1.1, but a `"1.1"` extension doesn't run on one with
+1.0. Turtle Shell lists an extension it can't run but doesn't load it. Use the lowest
+version that has everything you use: 1.1 added the shared meters (`ctx.meters`,
+`menu.addMeter()`). An old `1` means `"1.0"`.
+
+When more than one category seems to fit:
 
 - Only shows readings: where what it measures is (CPU and temperatures: `system`; network speed: `connectivity`).
 - Something you connect, and its battery: `connectivity`. The computer's own parts: `system`.
@@ -170,7 +181,8 @@ the builder:
 | `menu.addRadioGroup(options, active, onChange)` | A set of choices like `[{value: 25, label: '25 Minutes'}]`. |
 | `menu.addSeparator(label)` | A line, with an optional heading. |
 | `menu.addSubMenu(label, populate, {icon})` | A section that expands. `populate` gets its own builder. |
-| `menu.addWidget(actor)` | Any St actor, like Pomodoro's "3 focus sessions done" label. |
+| `menu.addMeter(spec)` | A meter row: an icon, a title and a value, a thin bar, and a line under it. Pomodoro's "Focus · 15:30 left" row. It returns an item with `update()`. See [step 8](#8-show-a-meter). |
+| `menu.addWidget(actor)` | Any St actor. |
 | `menu.setFooterAction(label, onClick)` | A button at the bottom. |
 
 Call `handle.rebuildMenu()` when the menu's content changes. Pomodoro does this when the
@@ -219,16 +231,65 @@ const stop = ctx.store.onChanged('notify', (key, value) => {});
 
 Pomodoro saves the timer's state on every tick, so a reload carries on where it left off.
 
-### 8. Draw your own indicator
+### 8. Show a meter
 
 `createIndicatorActor()` returns an actor to show in the top bar instead of the icon.
-Pomodoro returns a `ProgressRing`. It is an `St.DrawingArea` that draws a ring with Cairo
-in the theme's foreground color. The shell adds the top bar's shadow from what you draw, so
-don't draw one yourself.
+`ctx.meters.create(spec)` makes one of Turtle Shell's shared meters, so readings look
+the same across extensions. Pomodoro shows a ring that fills up as the phase goes by
+(`_createRing`):
 
-Define classes with plain `GObject.registerClass()`. Turtle Shell gives each class a
-type name unique to the extension and the reload, so reloading never clashes with the
-old class.
+```js
+createIndicatorActor: () => ctx.meters.create({
+    style: 'ring',
+    model: () => ({
+        value: timer.progress,          // how full, from 0 to 1
+        color: 'orange',                // green on a break, gray while paused
+        dot: onBreak ? 'green' : null,  // a dot in the middle
+    }),
+}),
+```
+
+| Style | Looks like | For |
+|---|---|---|
+| `bar` | A label's letters stacked ("C P U") or an icon, then a capsule that fills up. `extra: [{value}]` adds slim bars after it. | Usage and levels |
+| `gauge` | An arc with a needle, the label or icon under it. | One value at a glance |
+| `value` | The label or icon over a value ("CPU" over "42%"). `template: '100%'` is its widest text, so its width stays put. | Numbers |
+| `lines` | Lines of text after a prefix ("↑66Kb" over "↓754Kb"). | Two short readings |
+| `ring` | A circle that fills clockwise from the top. Small, like an icon, with nothing or a `dot` inside. Large with an `icon`, a short `label` (up to 3 characters), or more rings (`extra: [{value}]`) inside. | Timers and limits |
+
+Every style takes:
+
+- `value`: how full, from 0 to 1.
+- `color`: `blue` (the default), `teal`, `green`, `yellow`, `orange`, `red`, `purple`,
+  `pink` or `gray`, or `#rrggbb`.
+- `levels`: where the fill turns yellow and then red: `'usage'`, `'memory'`, `'load'`, or
+  your own `{warning: 0.7, critical: 0.9}`. These win over `color`.
+- `colors: false`: fills in the theme's text color instead.
+- `label`, or `icon` (an icon name or a path in the folder) with `iconColor`.
+- `dot`: a color, or `true` for the text color.
+- `model`: a function that returns any of these. The meter reads it again on every
+  `update()`.
+
+Call `meter.update(patch)` to change part of the spec, or `meter.update()` to read the
+model again. Pomodoro calls `update()` on every tick.
+
+The rest of `ctx.meters`:
+
+| Call | What it does |
+|---|---|
+| `ctx.meters.createRow(meters, {tight})` | Puts several meters side by side, evenly spaced (or close together with `tight: true`). Return it from `createIndicatorActor()`. |
+| `ctx.meters.createGraph({values, levels})` | A row of mini bars, like per-core CPU usage. Add it to a menu with `menu.addWidget()`. |
+| `ctx.meters.styleOptions(['bar', 'gauge', 'value'], {off: true})` | Choices for a style menu, for `menu.addRadioGroup()` or a `radio` setting. |
+| `ctx.meters.colors`, `ctx.meters.levels` | The palette and the level presets. |
+
+A menu row (`menu.addMeter(spec)`) takes `title`, `icon`, `iconColor`, `value`, `text`
+(the percentage if you leave it out), `subtitle`, `color`, `levels` and `model`.
+
+You can still draw your own indicator: return an `St.DrawingArea` and draw it with Cairo
+in the theme's foreground color. The shell adds the top bar's shadow from what you draw,
+so don't draw one yourself. Define classes with plain `GObject.registerClass()`. Turtle
+Shell gives each class a type name unique to the extension and the reload, so reloading
+never clashes with the old class.
 
 ### 9. Use the rest of the context
 
@@ -244,6 +305,8 @@ old class.
 | `ctx.getGSettings(schemaId)` | Opens GSettings from a schema compiled in the folder's `schemas/`. |
 | `ctx.dir`, `ctx.dataDir` | The folder the extension runs from, and a folder for its own data. |
 | `ctx.metadata`, `ctx.id` | The manifest and the id. |
+| `ctx.meters` | The shared meters. See [step 8](#8-show-a-meter). |
+| `ctx.apiVersion`, `ctx.hasApi('1.2')` | Turtle Shell's extension API version (`"1.1"`), and whether it has a given version. Use it before something a newer API added. |
 | `ctx.openSettings(panel)` | Opens a Settings page. |
 | `ctx.spawnPrefs(argv)` | Runs a program from the extension's folder, like a preferences window. |
 
@@ -272,6 +335,10 @@ The workflow checks that the tag matches the manifest's version, builds
 checksum for the file, and Turtle Shell checks it when it downloads. People can then
 install with `turtle-ext install github:your-name/turtle-hello` or from Settings →
 Extensions. Installed copies check for a new release once a day.
+
+When you raise `apiVersion`, people whose Turtle Shell is older keep the release they
+have. A new install gets the newest release their Turtle Shell can run, and the
+extension site shows which one that is.
 
 `.gitattributes` lists the files to leave out of the package, like `.github`. Add your
 own lines, for example `docs export-ignore` for screenshots. Run `scripts/package.sh` to

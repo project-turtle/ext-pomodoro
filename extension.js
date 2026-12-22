@@ -3,19 +3,16 @@
 // Shows how to:
 //  - register a Control (ctx.registerControl): a toggle with a menu, text
 //    in the top bar ("24:15") and a status icon;
-//  - draw a custom indicator (createIndicatorActor) with an St.DrawingArea;
-//  - build its menu (buildMenu) and right-click settings
-//    (getContextSettings);
+//  - show a shared meter (ctx.meters, API 1.1) in the top bar
+//    (createIndicatorActor): a ring that fills up as the phase goes by;
+//  - build its menu (buildMenu), with a meter row (menu.addMeter), and
+//    right-click settings (getContextSettings);
 //  - keep settings and state in ctx.store (survives reloads and restarts);
 //  - run a timer with ctx.addInterval (removed by itself on disable);
 //  - split code over several modules (timer.js) that all reload together.
 //
 // Try it: turtle-ext link . in this folder, then right-click the control →
 // Reload Extension after editing (or turn on Auto Reload).
-
-import Clutter from 'gi://Clutter';
-import GObject from 'gi://GObject';
-import St from 'gi://St';
 
 import {PHASE_NAMES, Phase, PomodoroTimer} from './timer.js';
 
@@ -26,46 +23,11 @@ const DEFAULT_DURATIONS = {
     [Phase.LONG_BREAK]: 15,
 };
 
-// A ring that fills up as the phase goes by. Defined with plain
-// GObject.registerClass: Turtle gives it a GType name of its own per
-// revision, so reloading never clashes.
-const ProgressRing = GObject.registerClass(
-class ProgressRing extends St.DrawingArea {
-    constructor(getState) {
-        super({
-            style_class: 'pomodoro-ring',
-            width: 16,
-            height: 16,
-            y_align: Clutter.ActorAlign.CENTER,
-        });
-        this._getState = getState;
-    }
-
-    vfunc_repaint() {
-        const cr = this.get_context();
-        const [w, h] = this.get_surface_size();
-        const color = this.get_theme_node().get_foreground_color();
-        const {progress, running, phase} = this._getState();
-        const r = Math.min(w, h) / 2 - 1.5;
-        cr.translate(w / 2, h / 2);
-        cr.setLineWidth(2);
-        // The track.
-        cr.setSourceRGBA(color.red / 255, color.green / 255, color.blue / 255, 0.35);
-        cr.arc(0, 0, r, 0, 2 * Math.PI);
-        cr.stroke();
-        // What's done.
-        cr.setSourceRGBA(color.red / 255, color.green / 255, color.blue / 255, 1);
-        const start = -Math.PI / 2;
-        cr.arc(0, 0, r, start, start + 2 * Math.PI * Math.max(0.001, progress));
-        cr.stroke();
-        // A dot in the middle while a break runs.
-        if (running && phase !== Phase.FOCUS) {
-            cr.arc(0, 0, r / 3, 0, 2 * Math.PI);
-            cr.fill();
-        }
-        cr.$dispose();
-    }
-});
+// Palette names from ctx.meters.colors: orange while focusing, green on a
+// break, gray while paused.
+const FOCUS_COLOR = 'orange';
+const BREAK_COLOR = 'green';
+const PAUSED_COLOR = 'gray';
 
 export default class PomodoroExtension {
     enable(ctx) {
@@ -107,17 +69,30 @@ export default class PomodoroExtension {
         // timer state is saved so a reload carries on.
         this._ctx.store.set('state', this._timer.serialize());
         this._rings.clear();
+        this._row = null;
         this._ctx = null;
         this._timer = null;
         this._control = null;
     }
 
+    // The color of the ring and the menu row's bar.
+    _color() {
+        if (!this._timer.running)
+            return PAUSED_COLOR;
+        return this._timer.phase === Phase.FOCUS ? FOCUS_COLOR : BREAK_COLOR;
+    }
+
+    // A ring (one per place the control shows): small, with a dot in the
+    // middle during a break. Its model is read again on every update().
     _createRing() {
-        const ring = new ProgressRing(() => ({
-            progress: this._timer?.progress ?? 0,
-            running: this._timer?.running ?? false,
-            phase: this._timer?.phase ?? Phase.FOCUS,
-        }));
+        const ring = this._ctx.meters.create({
+            style: 'ring',
+            model: () => this._timer && {
+                value: this._timer.progress,
+                color: this._color(),
+                dot: this._timer.phase === Phase.FOCUS ? null : this._color(),
+            },
+        });
         this._rings.add(ring);
         ring.connect('destroy', () => this._rings.delete(ring));
         return ring;
@@ -132,11 +107,11 @@ export default class PomodoroExtension {
         control.shortText = timer.label;
         control.title = PHASE_NAMES[timer.phase];
         control.subtitle = timer.running ? timer.label : `${timer.label} · Paused`;
-        this._rings.forEach(ring => ring.queue_repaint());
+        this._rings.forEach(ring => ring.update());
         this._startItem?.setLabel(timer.running ? 'Pause' : 'Start');
         this._startItem?.setIcon(timer.running
             ? 'media-playback-pause-symbolic' : 'media-playback-start-symbolic');
-        this._sessionsLabel?.set_text(this._sessionsText());
+        this._row?.update();
         this._ctx?.store.set('state', timer.serialize());
     }
 
@@ -157,11 +132,17 @@ export default class PomodoroExtension {
         menu.addSeparator('Focus Length');
         menu.addRadioGroup(FOCUS_CHOICES.map(m => ({value: m, label: `${m} Minutes`})),
             this._timer.durations[Phase.FOCUS], m => this._setFocus(m));
-        this._sessionsLabel = new St.Label({
-            text: this._sessionsText(),
-            style_class: 'pomodoro-sessions',
+        // "Focus · 15:30 left", the phase's progress, the sessions done.
+        this._row = menu.addMeter({
+            icon: 'icons/sand-watch-symbolic.svg',
+            model: () => this._timer && {
+                title: PHASE_NAMES[this._timer.phase],
+                text: `${this._timer.label} left`,
+                value: this._timer.progress,
+                color: this._color(),
+                subtitle: this._sessionsText(),
+            },
         });
-        menu.addWidget(this._sessionsLabel);
     }
 
     _contextSettings() {
